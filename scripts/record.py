@@ -35,6 +35,7 @@ def main() -> None:
     recorder = GameRecorder()
     prev_gray = None
     stable = 0
+    last_reported = None  # (status, frozenset(changed)) to avoid spam
     print("Set up the starting position, then press r to baseline. q quits.")
     while True:
         ok, frame = cap.read()
@@ -53,10 +54,24 @@ def main() -> None:
             if obs.status == "move":
                 print(f"{recorder.board.fullmove_number}. {obs.san}  "
                       f"(changed: {sorted(obs.changed)})")
+                last_reported = None
             elif obs.status in ("ambiguous", "no_match"):
-                print(f"[{obs.status}] changed={sorted(obs.changed)} "
-                      f"candidates={[m.uci() for m in obs.candidates]} "
-                      f"-- fix the board or press r to re-baseline")
+                # A settle can trigger mid-move (hand paused, piece in
+                # transit over a square). Don't get stuck: reset the
+                # settle counter so we re-observe once the board is
+                # stable again. Report each distinct result once, with
+                # the top change scores for threshold tuning.
+                report = (obs.status, frozenset(obs.changed))
+                if report != last_reported:
+                    top = sorted(obs.scores.items(),
+                                 key=lambda kv: -kv[1])[:6]
+                    print(f"[{obs.status}] changed={sorted(obs.changed)} "
+                          f"candidates={[m.uci() for m in obs.candidates]} "
+                          f"top scores={[(k, round(v, 1)) for k, v in top]} "
+                          f"-- retrying when stable; fix the board or "
+                          f"press r to re-baseline")
+                    last_reported = report
+                stable = 0
 
         cv2.imshow("board (warped)", draw_grid(warped))
         key = cv2.waitKey(1) & 0xFF
