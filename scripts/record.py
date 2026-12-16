@@ -6,7 +6,10 @@ Needs corners.json from scripts/calibrate.py, camera fixed overhead.
 
 Settle detection: a frame only counts when it is nearly identical to
 the previous frame (no hands moving) for SETTLE_FRAMES in a row.
-Keys: q quit (prints PGN), r re-baseline to the current position.
+Keys: q quit (prints PGN), r start a NEW game from the current
+board image (resets move history and baseline -- press it only with
+the starting position set up). Nothing is observed before the first
+r, so setting up pieces never produces spurious no_match spam.
 """
 import json
 import sys
@@ -32,11 +35,11 @@ def main() -> None:
         raise SystemExit(str(e))
     print(f"camera {camera}: {describe(cap)}")
 
-    recorder = GameRecorder()
+    recorder = None  # created by pressing r with the start position set
     prev_gray = None
     stable = 0
     last_reported = None  # (status, frozenset(changed)) to avoid spam
-    print("Set up the starting position, then press r to baseline. q quits.")
+    print("Set up the starting position, then press r to start. q quits.")
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -49,7 +52,7 @@ def main() -> None:
             stable = 0
         prev_gray = gray
 
-        if stable == SETTLE_FRAMES:
+        if recorder is not None and stable == SETTLE_FRAMES:
             obs = recorder.observe(warped)
             if obs.status == "move":
                 ply = len(recorder.board.move_stack)
@@ -81,11 +84,15 @@ def main() -> None:
         if key == ord("q"):
             break
         if key == ord("r"):
+            recorder = GameRecorder()
             recorder.set_reference(warped)
-            print("baseline set; position:", recorder.board.fen())
+            stable = 0
+            last_reported = None
+            print("new game; baseline set:", recorder.board.fen())
     cap.release()
     cv2.destroyAllWindows()
-    print("\n" + recorder.pgn())
+    if recorder is not None:
+        print("\n" + recorder.pgn())
 
 
 if __name__ == "__main__":
