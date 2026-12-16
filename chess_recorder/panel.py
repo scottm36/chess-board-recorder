@@ -2,12 +2,12 @@
 
 Board and pieces match the classic lichess look: tan/brown squares
 (#f0d9b5 / #b58863), coordinate border, and the cburnett piece set
-(rendered from python-chess's bundled SVGs via cairosvg). Falls back
-to letter discs if cairosvg/Pillow are unavailable.
+(base64-embedded in pieces_data.py so no SVG renderer is needed at
+runtime). Falls back to letter discs if decoding fails.
 """
 from __future__ import annotations
 
-import io
+import base64
 
 import chess
 import cv2
@@ -36,20 +36,21 @@ def move_lines(board: chess.Board) -> list[str]:
 
 
 def _piece_rgba(piece: chess.Piece, size: int) -> np.ndarray | None:
-    """cburnett piece rendered to an RGBA array, or None if unavailable."""
+    """Bundled cburnett PNG for the piece, resized to `size`, RGBA."""
     key = (piece.piece_type, piece.color, size)
     if key in _piece_cache:
         return _piece_cache[key]
-    try:
-        import cairosvg
-        import chess.svg
-        from PIL import Image
-        svg = chess.svg.piece(piece, size=size)
-        png = cairosvg.svg2png(bytestring=svg.encode(),
-                               output_width=size, output_height=size)
-        rgba = np.array(Image.open(io.BytesIO(png)).convert("RGBA"))
-    except Exception:
+    from .pieces_data import PIECES_PNG_BASE64
+    prefix = "w" if piece.color == chess.WHITE else "b"
+    encoded = PIECES_PNG_BASE64.get(f"{prefix}{piece.symbol().lower()}")
+    if not encoded:
         return None
+    raw = np.frombuffer(base64.b64decode(encoded), dtype=np.uint8)
+    rgba = cv2.imdecode(raw, cv2.IMREAD_UNCHANGED)
+    if rgba is None or rgba.shape[2] != 4:
+        return None
+    rgba = cv2.cvtColor(rgba, cv2.COLOR_BGRA2RGBA)
+    rgba = cv2.resize(rgba, (size, size), interpolation=cv2.INTER_AREA)
     _piece_cache[key] = rgba
     return rgba
 
