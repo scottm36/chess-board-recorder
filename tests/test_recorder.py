@@ -134,6 +134,20 @@ def test_panel_render_and_move_lines():
     assert panel.dtype.name == "uint8"
 
 
+def test_analyze_classify_and_format():
+    from chess_recorder.analyze import MoveReport, classify, format_report
+    assert classify(0) == "best/good"
+    assert classify(30) == "inaccuracy"
+    assert classify(100) == "mistake"
+    assert classify(300) == "blunder"
+    text = format_report([
+        MoveReport(1, "White", "e4", 20, 25, 0, "best/good", None),
+        MoveReport(1, "Black", "d5", 25, 180, 155, "blunder", "e5"),
+    ])
+    assert "1. e4" in text and "1... d5" in text
+    assert "(best: e5)" in text and "Black: avg loss 155cp" in text
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()
