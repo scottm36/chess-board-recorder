@@ -39,3 +39,42 @@ def infer_moves(board: chess.Board, changed: set[str]) -> list[chess.Move]:
         for move in board.legal_moves
         if expected_changed_squares(board, move) == changed
     ]
+
+
+def infer_moves_tolerant(
+    board: chess.Board,
+    changed: set[str],
+    scores: dict[str, float] | None = None,
+    max_extra: int = 2,
+) -> list[chess.Move]:
+    """Exact inference, tolerating a few spurious changed squares.
+
+    Real boards produce extra changed squares: a neighbouring piece
+    nudged while placing the moved piece, a shadow, auto-exposure
+    shift. If no legal move matches `changed` exactly, accept a legal
+    move whose expected squares are all in `changed` with at most
+    `max_extra` unexplained squares -- but only when that best
+    explanation is unique. Otherwise return [] / the exact candidates
+    so the caller can flag instead of guessing.
+    """
+    exact = infer_moves(board, changed)
+    if exact:
+        return exact
+    scores = scores or {}
+    ranked = []
+    for move in board.legal_moves:
+        expected = expected_changed_squares(board, move)
+        if expected <= changed:
+            extra = changed - expected
+            if len(extra) <= max_extra:
+                strength = sum(scores.get(sq, 0.0) for sq in expected)
+                ranked.append((len(extra), -strength, move))
+    if not ranked:
+        return []
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    best = ranked[0]
+    # Unique best explanation required: no other move with the same
+    # number of unexplained squares.
+    if len(ranked) > 1 and ranked[1][0] == best[0]:
+        return []
+    return [best[2]]

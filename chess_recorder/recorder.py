@@ -8,7 +8,7 @@ import chess.pgn
 import numpy as np
 
 from .board import changed_squares, slice_squares
-from .infer import infer_moves
+from .infer import infer_moves_tolerant
 
 
 @dataclass
@@ -49,7 +49,7 @@ class GameRecorder:
         changed, scores = changed_squares(self._reference, current, self.threshold)
         if not changed:
             return Observation(status="no_change", scores=scores)
-        candidates = infer_moves(self.board, changed)
+        candidates = infer_moves_tolerant(self.board, changed, scores)
         if len(candidates) == 1:
             san = self.board.san(candidates[0])
             self._apply(candidates[0], warped_board_img)

@@ -6,7 +6,7 @@ sys.path.insert(0, ".")
 import chess
 import numpy as np
 
-from chess_recorder import GameRecorder, infer_moves, slice_squares
+from chess_recorder import GameRecorder, infer_moves, infer_moves_tolerant, slice_squares
 from chess_recorder.board import square_diff_scores
 
 
@@ -104,6 +104,24 @@ def test_square_diff_validates_inputs():
         pass
     else:
         raise AssertionError("shape mismatch was not flagged")
+
+
+def test_tolerant_inference_ignores_spurious_square():
+    # Real-board case: 1. e4, then ...d5 read as {d7, d5, e4} because
+    # the e4 pawn was nudged / shadowed. d7-d5 is the unique legal
+    # move whose squares are all in the changed set.
+    board = chess.Board()
+    board.push_uci("e2e4")
+    scores = {"d7": 82.8, "d5": 37.7, "e4": 30.4}
+    moves = infer_moves_tolerant(board, {"d7", "d5", "e4"}, scores)
+    assert [m.uci() for m in moves] == ["d7d5"]
+
+
+def test_tolerant_inference_refuses_ambiguity():
+    board = chess.Board()
+    # e2e4 and d2d4 both fit inside this changed set with 2 extras.
+    moves = infer_moves_tolerant(board, {"e2", "e4", "d2", "d4"}, {})
+    assert moves == []
 
 
 def test_slice_orientation():
