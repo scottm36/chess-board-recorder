@@ -148,6 +148,23 @@ def test_analyze_classify_and_format():
     assert "(best: e5)" in text and "Black: avg loss 155cp" in text
 
 
+def test_soft_threshold_recovers_dark_on_dark():
+    # Real-board case: ...Nb8-c6, b8 scored 9.4 (dark knight leaving
+    # a dark square), c6 scored 60.7, neighbours b7/g1 ~11-12.
+    rec = GameRecorder()
+    for uci in ("e2e4", "d7d5", "d2d3", "d5e4", "d3e4"):
+        rec.board.push_uci(uci)
+    # Build synthetic warped images: baseline, then paint c6 only,
+    # with a faint change on b8.
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    rec.set_reference(img)
+    img2 = img.copy()
+    img2[200:300, 200:300] = 200   # c6 square (file 2, rank 6 -> row 2)
+    img2[0:100, 100:200] = 28      # b8 faint: mean diff ~9-10 with blur-free slice
+    obs = rec.observe(img2)
+    assert obs.status == "move" and obs.san == "Nc6", obs
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()

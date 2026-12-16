@@ -6,7 +6,8 @@ Needs corners.json from scripts/calibrate.py, camera fixed overhead.
 
 Settle detection: a frame only counts when it is nearly identical to
 the previous frame (no hands moving) for SETTLE_FRAMES in a row.
-Keys: q quit (prints PGN), r start a NEW game from the current
+Keys: q quit (prints PGN), m enter a missed move manually in the
+terminal (SAN like Nc6 or UCI like b8c6), r start a NEW game from the current
 board image (resets move history and baseline -- press it only with
 the starting position set up). Nothing is observed before the first
 r, so setting up pieces never produces spurious no_match spam.
@@ -91,6 +92,20 @@ def main() -> None:
         key = cv2.waitKey(1) & 0xFF
         if key == ord("q"):
             break
+        if key == ord("m") and recorder is not None:
+            text = input("missed move (SAN or UCI, blank to cancel): ").strip()
+            if text:
+                try:
+                    try:
+                        move = recorder.board.parse_san(text)
+                    except ValueError:
+                        move = chess.Move.from_uci(text.lower())
+                    san = recorder.apply(move, warped)
+                    status = f"manual: {san}"
+                    last_reported = None
+                    print(f"manual move applied: {san}")
+                except ValueError as e:
+                    print(f"could not apply {text!r}: {e}")
         if key == ord("r"):
             recorder = GameRecorder()
             recorder.set_reference(warped)

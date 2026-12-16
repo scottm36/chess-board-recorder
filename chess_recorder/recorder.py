@@ -50,6 +50,18 @@ class GameRecorder:
         if not changed:
             return Observation(status="no_change", scores=scores)
         candidates = infer_moves_tolerant(self.board, changed, scores)
+        if not candidates:
+            # Soft-threshold retry: a dark piece leaving a dark square
+            # (or light on light) can score just under the threshold --
+            # e.g. ...Nb8-c6 read as changed={c6} with b8 at 9.4 vs a
+            # 12.0 threshold. Re-run tolerant inference including
+            # near-threshold squares; uniqueness is still required.
+            soft = {sq for sq, score in scores.items()
+                    if score >= self.threshold * 0.6}
+            if soft != changed:
+                candidates = infer_moves_tolerant(self.board, soft, scores)
+                if len(candidates) == 1:
+                    changed = soft
         if len(candidates) == 1:
             san = self.board.san(candidates[0])
             self._apply(candidates[0], warped_board_img)
