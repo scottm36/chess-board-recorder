@@ -1,0 +1,119 @@
+"""Run: python -m pytest tests/   (or plain: python tests/test_recorder.py)"""
+import sys
+
+sys.path.insert(0, ".")
+
+import chess
+import numpy as np
+
+from chess_recorder import GameRecorder, infer_moves, slice_squares
+from chess_recorder.board import square_diff_scores
+
+
+def test_normal_move():
+    board = chess.Board()
+    assert [m.uci() for m in infer_moves(board, {"e2", "e4"})] == ["e2e4"]
+
+
+def test_capture_is_two_squares():
+    board = chess.Board()
+    for uci in ["e2e4", "d7d5"]:
+        board.push_uci(uci)
+    assert [m.uci() for m in infer_moves(board, {"e4", "d5"})] == ["e4d5"]
+
+
+def test_castling_is_four_squares():
+    board = chess.Board(
+        "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1"
+    )
+    moves = infer_moves(board, {"e1", "g1", "h1", "f1"})
+    assert [m.uci() for m in moves] == ["e1g1"]
+
+
+def test_en_passant_is_three_squares():
+    board = chess.Board()
+    for uci in ["e2e4", "a7a6", "e4e5", "d7d5"]:
+        board.push_uci(uci)
+    moves = infer_moves(board, {"e5", "d6", "d5"})
+    assert [m.uci() for m in moves] == ["e5d6"]
+
+
+def test_promotion_is_ambiguous():
+    board = chess.Board("8/P7/8/8/8/8/k6K/8 w - - 0 1")
+    moves = infer_moves(board, {"a7", "a8"})
+    assert sorted(m.uci() for m in moves) == ["a7a8b", "a7a8n", "a7a8q", "a7a8r"]
+
+
+def test_illegal_change_matches_nothing():
+    board = chess.Board()
+    assert infer_moves(board, {"e2", "e5"}) == []
+
+
+def synthetic_board(pieces: dict[str, int]) -> np.ndarray:
+    """800x800 gray board; `pieces` maps square -> brightness blob."""
+    img = np.zeros((800, 800), dtype=np.uint8)
+    for row in range(8):
+        for col in range(8):
+            img[row * 100:(row + 1) * 100, col * 100:(col + 1) * 100] = (
+                200 if (row + col) % 2 == 0 else 80
+            )
+    for square, value in pieces.items():
+        col = ord(square[0]) - ord("a")
+        row = 8 - int(square[1])
+        img[row * 100 + 25:row * 100 + 75, col * 100 + 25:col * 100 + 75] = value
+    return img
+
+
+def test_recorder_end_to_end():
+    rec = GameRecorder(threshold=12.0)
+    rec.set_reference(synthetic_board({"e2": 255, "e7": 0}))
+    obs = rec.observe(synthetic_board({"e4": 255, "e7": 0}))
+    assert obs.status == "move" and obs.san == "e4"
+    obs = rec.observe(synthetic_board({"e4": 255, "e5": 0}))
+    assert obs.status == "move" and obs.san == "e5"
+    assert "1. e4 e5" in rec.pgn()
+
+
+def test_apply_rejects_illegal_move():
+    rec = GameRecorder()
+    img = synthetic_board({})
+    try:
+        rec.apply(chess.Move.from_uci("e2e5"), img)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("illegal move was accepted")
+    assert rec.board.fen() == chess.STARTING_FEN  # state untouched
+
+
+def test_square_diff_validates_inputs():
+    squares = slice_squares(synthetic_board({}))
+    broken = dict(squares)
+    del broken["e4"]
+    try:
+        square_diff_scores(squares, broken)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("missing square was not flagged")
+    misshapen = dict(squares)
+    misshapen["e4"] = squares["e4"][:10, :10]
+    try:
+        square_diff_scores(squares, misshapen)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("shape mismatch was not flagged")
+
+
+def test_slice_orientation():
+    squares = slice_squares(synthetic_board({"a1": 255}))
+    assert squares["a1"].mean() > squares["h8"].mean()
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(list(globals().items())):
+        if name.startswith("test_"):
+            fn()
+            print(f"ok {name}")
+    print("all tests passed")
