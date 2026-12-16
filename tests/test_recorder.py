@@ -6,7 +6,7 @@ sys.path.insert(0, ".")
 import chess
 import numpy as np
 
-from chess_recorder import GameRecorder, infer_moves, infer_moves_tolerant, slice_squares
+from chess_recorder import GameRecorder, infer_moves, infer_moves_tolerant, move_lines, render_panel, slice_squares
 from chess_recorder.board import square_diff_scores
 
 
@@ -122,6 +122,16 @@ def test_tolerant_inference_refuses_ambiguity():
     # e2e4 and d2d4 both fit inside this changed set with 2 extras.
     moves = infer_moves_tolerant(board, {"e2", "e4", "d2", "d4"}, {})
     assert moves == []
+
+
+def test_panel_render_and_move_lines():
+    board = chess.Board()
+    for uci in ("e2e4", "e7e5", "f1c4", "g8f6"):
+        board.push_uci(uci)
+    assert move_lines(board) == ["1. e4 e5", "2. Bc4 Nf6"]
+    panel = render_panel(board, "2... Nf6", height=800)
+    assert panel.shape == (800, 440, 3)
+    assert panel.dtype.name == "uint8"
 
 
 def test_slice_orientation():

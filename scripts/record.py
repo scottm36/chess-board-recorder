@@ -16,11 +16,12 @@ import json
 import pathlib
 import sys
 
+import chess
 import cv2
 import numpy as np
 
 sys.path.insert(0, ".")
-from chess_recorder import GameRecorder, draw_grid, warp_board
+from chess_recorder import GameRecorder, draw_grid, render_panel, warp_board
 from chess_recorder.camera import describe, open_camera, resolve_camera_index
 
 SETTLE_FRAMES = 20      # ~0.7s at 30fps
@@ -38,6 +39,7 @@ def main() -> None:
     print(f"camera {camera}: {describe(cap)}")
 
     recorder = None  # created by pressing r with the start position set
+    status = "set up the start position, press r"
     prev_gray = None
     stable = 0
     last_reported = None  # (status, frozenset(changed)) to avoid spam
@@ -62,6 +64,7 @@ def main() -> None:
                 dots = "." if ply % 2 == 1 else "..."
                 print(f"{number}{dots} {obs.san}  "
                       f"(changed: {sorted(obs.changed)})")
+                status = f"{number}{dots} {obs.san}"
                 last_reported = None
             elif obs.status in ("ambiguous", "no_match"):
                 # A settle can trigger mid-move (hand paused, piece in
@@ -79,9 +82,12 @@ def main() -> None:
                           f"-- retrying when stable; fix the board or "
                           f"press r to re-baseline")
                     last_reported = report
+                    status = f"{obs.status}: {sorted(obs.changed)}"
                 stable = 0
 
-        cv2.imshow("board (warped)", draw_grid(warped))
+        board = recorder.board if recorder is not None else chess.Board()
+        panel = render_panel(board, status, height=warped.shape[0])
+        cv2.imshow("board (warped) + position", np.hstack([draw_grid(warped), panel]))
         key = cv2.waitKey(1) & 0xFF
         if key == ord("q"):
             break
@@ -90,6 +96,7 @@ def main() -> None:
             recorder.set_reference(warped)
             stable = 0
             last_reported = None
+            status = "new game"
             print("new game; baseline set:", recorder.board.fen())
     cap.release()
     cv2.destroyAllWindows()
