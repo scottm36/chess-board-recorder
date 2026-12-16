@@ -11,7 +11,9 @@ board image (resets move history and baseline -- press it only with
 the starting position set up). Nothing is observed before the first
 r, so setting up pieces never produces spurious no_match spam.
 """
+import datetime
 import json
+import pathlib
 import sys
 
 import cv2
@@ -91,8 +93,15 @@ def main() -> None:
             print("new game; baseline set:", recorder.board.fen())
     cap.release()
     cv2.destroyAllWindows()
-    if recorder is not None:
-        print("\n" + recorder.pgn())
+    if recorder is not None and recorder.board.move_stack:
+        pgn = recorder.pgn()
+        print("\n" + pgn)
+        games = pathlib.Path("games")
+        games.mkdir(exist_ok=True)
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        path = games / f"game-{stamp}.pgn"
+        path.write_text(pgn + "\n")
+        print(f"saved {path}")
 
 
 if __name__ == "__main__":
