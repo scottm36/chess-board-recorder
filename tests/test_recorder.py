@@ -130,7 +130,7 @@ def test_panel_render_and_move_lines():
         board.push_uci(uci)
     assert move_lines(board) == ["1. e4 e5", "2. Bc4 Nf6"]
     panel = render_panel(board, "2... Nf6", height=800)
-    assert panel.shape == (800, 440, 3)
+    assert panel.shape == (800, 580, 3)
     assert panel.dtype.name == "uint8"
 
 
