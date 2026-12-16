@@ -1,0 +1,41 @@
+"""Move inference: changed squares + legal moves -> the move played.
+
+A normal move changes exactly 2 squares (from, to). Captures also
+change 2. Castling changes 4 (king + rook). En passant changes 3
+(from, to, and the captured pawn's square). Promotion changes 2 but
+is ambiguous about the piece, so it returns all promotion options
+for the UI to ask about.
+"""
+from __future__ import annotations
+
+import chess
+
+
+def expected_changed_squares(board: chess.Board, move: chess.Move) -> set[str]:
+    squares = {chess.square_name(move.from_square), chess.square_name(move.to_square)}
+    if board.is_castling(move):
+        rank = 0 if move.from_square < 8 else 7  # rank 1 or rank 8
+        if chess.square_file(move.to_square) == 6:  # kingside: rook h->f
+            rook_from, rook_to = chess.square(7, rank), chess.square(5, rank)
+        else:  # queenside: rook a->d
+            rook_from, rook_to = chess.square(0, rank), chess.square(3, rank)
+        squares |= {chess.square_name(rook_from), chess.square_name(rook_to)}
+    elif board.is_en_passant(move):
+        captured = chess.square(
+            chess.square_file(move.to_square), chess.square_rank(move.from_square)
+        )
+        squares.add(chess.square_name(captured))
+    return squares
+
+
+def infer_moves(board: chess.Board, changed: set[str]) -> list[chess.Move]:
+    """Legal moves whose expected changed squares exactly match `changed`.
+
+    Returns [] when nothing fits (knocked piece, hand in frame, misread)
+    and >1 only for promotion piece choice. Caller decides how to flag.
+    """
+    return [
+        move
+        for move in board.legal_moves
+        if expected_changed_squares(board, move) == changed
+    ]
