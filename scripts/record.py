@@ -1,0 +1,74 @@
+"""Live recording loop: webcam -> warped board -> inferred moves -> PGN.
+
+Usage:  python scripts/record.py [camera_index]
+With no index it uses the pick saved by scripts/find_camera.py.
+Needs corners.json from scripts/calibrate.py, camera fixed overhead.
+
+Settle detection: a frame only counts when it is nearly identical to
+the previous frame (no hands moving) for SETTLE_FRAMES in a row.
+Keys: q quit (prints PGN), r re-baseline to the current position.
+"""
+import json
+import sys
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, ".")
+from chess_recorder import GameRecorder, warp_board
+from chess_recorder.camera import describe, open_camera, resolve_camera_index
+
+SETTLE_FRAMES = 20      # ~0.7s at 30fps
+SETTLE_EPSILON = 2.0    # mean abs diff vs previous frame
+
+
+def main() -> None:
+    camera = resolve_camera_index(sys.argv[1] if len(sys.argv) > 1 else None)
+    with open("corners.json") as f:
+        corners = json.load(f)
+    try:
+        cap = open_camera(camera)
+    except RuntimeError as e:
+        raise SystemExit(str(e))
+    print(f"camera {camera}: {describe(cap)}")
+
+    recorder = GameRecorder()
+    prev_gray = None
+    stable = 0
+    print("Set up the starting position, then press r to baseline. q quits.")
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        warped = warp_board(frame, corners)
+        gray = warped.mean(axis=2)
+        if prev_gray is not None and np.abs(gray - prev_gray).mean() < SETTLE_EPSILON:
+            stable += 1
+        else:
+            stable = 0
+        prev_gray = gray
+
+        if stable == SETTLE_FRAMES:
+            obs = recorder.observe(warped)
+            if obs.status == "move":
+                print(f"{recorder.board.fullmove_number}. {obs.san}  "
+                      f"(changed: {sorted(obs.changed)})")
+            elif obs.status in ("ambiguous", "no_match"):
+                print(f"[{obs.status}] changed={sorted(obs.changed)} "
+                      f"candidates={[m.uci() for m in obs.candidates]} "
+                      f"-- fix the board or press r to re-baseline")
+
+        cv2.imshow("board (warped)", warped)
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q"):
+            break
+        if key == ord("r"):
+            recorder.set_reference(warped)
+            print("baseline set; position:", recorder.board.fen())
+    cap.release()
+    cv2.destroyAllWindows()
+    print("\n" + recorder.pgn())
+
+
+if __name__ == "__main__":
+    main()
