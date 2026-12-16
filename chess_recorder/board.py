@@ -37,6 +37,32 @@ def warp_board(frame: np.ndarray, corners, size: int = 800) -> np.ndarray:
     return cv2.warpPerspective(frame, matrix, (size, size))
 
 
+def draw_grid(board_img: np.ndarray) -> np.ndarray:
+    """Copy of a warped board with the 8x8 grid + coordinates drawn.
+
+    Display only -- never feed this to change detection. If the drawn
+    lines sit exactly on the real square boundaries and a1/h8 labels
+    land on the right corners, calibration is correct. Partial squares
+    at the edges mean the clicked corners were inside the playing area
+    (or the board does not fit in the camera frame).
+    """
+    import cv2
+
+    out = board_img.copy()
+    size = out.shape[0]
+    cell = size // 8
+    for i in range(9):
+        pos = min(i * cell, size - 1)
+        cv2.line(out, (pos, 0), (pos, size - 1), (0, 0, 255), 2)
+        cv2.line(out, (0, pos), (size - 1, pos), (0, 0, 255), 2)
+    for col in range(8):
+        for row in range(8):
+            label = square_name(col, 7 - row)
+            cv2.putText(out, label, (col * cell + 6, row * cell + 24),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+    return out
+
+
 def slice_squares(board_img: np.ndarray, inset: float = 0.18) -> dict[str, np.ndarray]:
     """Cut a warped square board image into 64 square patches.
 

@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, ".")
-from chess_recorder import GameRecorder, warp_board
+from chess_recorder import GameRecorder, draw_grid, warp_board
 from chess_recorder.camera import describe, open_camera, resolve_camera_index
 
 SETTLE_FRAMES = 20      # ~0.7s at 30fps
@@ -58,7 +58,7 @@ def main() -> None:
                       f"candidates={[m.uci() for m in obs.candidates]} "
                       f"-- fix the board or press r to re-baseline")
 
-        cv2.imshow("board (warped)", warped)
+        cv2.imshow("board (warped)", draw_grid(warped))
         key = cv2.waitKey(1) & 0xFF
         if key == ord("q"):
             break

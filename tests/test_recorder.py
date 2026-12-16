@@ -111,6 +111,20 @@ def test_slice_orientation():
     assert squares["a1"].mean() > squares["h8"].mean()
 
 
+def test_camera_index_roundtrip():
+    import os, tempfile
+    from chess_recorder.camera import (load_camera_index,
+                                       resolve_camera_index,
+                                       save_camera_index)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "camera.json")
+        assert load_camera_index(path) == 0            # missing -> default
+        save_camera_index(2, path)
+        assert load_camera_index(path) == 2
+        assert resolve_camera_index(None, path) == 2   # saved pick
+        assert resolve_camera_index("1", path) == 1    # CLI arg wins
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):
