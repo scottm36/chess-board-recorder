@@ -165,6 +165,19 @@ def test_soft_threshold_recovers_dark_on_dark():
     assert obs.status == "move" and obs.san == "Nc6", obs
 
 
+def test_should_observe_periodic():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "record", "scripts/record.py")
+    record = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(record)
+    assert not record.should_observe(19)
+    assert record.should_observe(20)
+    assert not record.should_observe(21)
+    assert record.should_observe(35)
+    assert record.should_observe(50)
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()

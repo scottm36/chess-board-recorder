@@ -27,6 +27,19 @@ from chess_recorder.camera import describe, open_camera, resolve_camera_index
 
 SETTLE_FRAMES = 20      # ~0.7s at 30fps
 SETTLE_EPSILON = 2.0    # mean abs diff vs previous frame
+REOBSERVE_EVERY = 15    # frames between re-checks while stable
+
+
+def should_observe(stable: int) -> bool:
+    """Observe when the board first settles, then periodically.
+
+    A slow or low-contrast move (light pawn a2-a3) may never break
+    the settle epsilon, so the stable counter sails past the one
+    observation point and the move is never looked at. Periodic
+    re-observation while stable catches those; observe() is cheap
+    and returns no_change when nothing moved.
+    """
+    return stable >= SETTLE_FRAMES and (stable - SETTLE_FRAMES) % REOBSERVE_EVERY == 0
 
 
 def main() -> None:
@@ -57,7 +70,7 @@ def main() -> None:
             stable = 0
         prev_gray = gray
 
-        if recorder is not None and stable == SETTLE_FRAMES:
+        if recorder is not None and should_observe(stable):
             obs = recorder.observe(warped)
             if obs.status == "move":
                 ply = len(recorder.board.move_stack)
