@@ -52,7 +52,10 @@ def main() -> None:
         if stable == SETTLE_FRAMES:
             obs = recorder.observe(warped)
             if obs.status == "move":
-                print(f"{recorder.board.fullmove_number}. {obs.san}  "
+                ply = len(recorder.board.move_stack)
+                number = (ply + 1) // 2
+                dots = "." if ply % 2 == 1 else "..."
+                print(f"{number}{dots} {obs.san}  "
                       f"(changed: {sorted(obs.changed)})")
                 last_reported = None
             elif obs.status in ("ambiguous", "no_match"):
