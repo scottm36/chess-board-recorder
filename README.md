@@ -62,6 +62,24 @@ shadows trigger false squares), adjust. A photo of your board from
 camera height is the fastest way to sanity-check corner detection and
 thresholds before a real game.
 
+## Dataset capture (toward learned occupancy)
+
+The missed-move cases so far are occupancy problems (dark piece on a
+dark square, light on light), not piece-identity problems. To train a
+small empty/white/black square classifier on this board, run:
+
+```
+python scripts/record.py --capture
+```
+
+At the baseline and after every accepted or manual move it saves the
+full warped board plus 64 labeled square crops under
+`dataset/<session>/plyNNN/`, appending one row per crop to
+`dataset/labels.jsonl` (square, square color, label, piece, FEN,
+source). `dataset/` is gitignored. A few games = thousands of crops;
+then occupancy scoring can be A/B-tested against the brightness
+differ without changing the move-inference architecture.
+
 ## Next phases
 
 3. **UI** — live 2D position mirror + move list (Streamlit works, but

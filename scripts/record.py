@@ -1,7 +1,10 @@
 """Live recording loop: webcam -> warped board -> inferred moves -> PGN.
 
-Usage:  python scripts/record.py [camera_index]
+Usage:  python scripts/record.py [camera_index] [--capture]
 With no index it uses the pick saved by scripts/find_camera.py.
+--capture saves labeled square crops (dataset/, gitignored) at the
+baseline and after every accepted/manual move, for training a future
+occupancy classifier on this board/pieces/lighting.
 Needs corners.json from scripts/calibrate.py, camera fixed overhead.
 
 Settle detection: a frame only counts when it is nearly identical to
@@ -24,6 +27,7 @@ import numpy as np
 sys.path.insert(0, ".")
 from chess_recorder import GameRecorder, draw_grid, render_panel, warp_board
 from chess_recorder.camera import describe, open_camera, resolve_camera_index
+from chess_recorder.dataset import DatasetCapture
 
 SETTLE_FRAMES = 20      # ~0.7s at 30fps
 SETTLE_EPSILON = 2.0    # mean abs diff vs previous frame
@@ -43,7 +47,9 @@ def should_observe(stable: int) -> bool:
 
 
 def main() -> None:
-    camera = resolve_camera_index(sys.argv[1] if len(sys.argv) > 1 else None)
+    args = [a for a in sys.argv[1:] if a != "--capture"]
+    capture = DatasetCapture() if "--capture" in sys.argv else None
+    camera = resolve_camera_index(args[0] if args else None)
     with open("corners.json") as f:
         corners = json.load(f)
     try:
@@ -58,6 +64,8 @@ def main() -> None:
     stable = 0
     last_reported = None  # (status, frozenset(changed)) to avoid spam
     print("Set up the starting position, then press r to start. q quits.")
+    if capture is not None:
+        print(f"dataset capture on: {capture.root}/{capture.session}/")
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -80,6 +88,8 @@ def main() -> None:
                       f"(changed: {sorted(obs.changed)})")
                 status = f"{number}{dots} {obs.san}"
                 last_reported = None
+                if capture is not None:
+                    capture.capture(warped, recorder.board, source="move")
             elif obs.status in ("ambiguous", "no_match"):
                 # A settle can trigger mid-move (hand paused, piece in
                 # transit over a square). Don't get stuck: reset the
@@ -117,6 +127,9 @@ def main() -> None:
                     status = f"manual: {san}"
                     last_reported = None
                     print(f"manual move applied: {san}")
+                    if capture is not None:
+                        capture.capture(warped, recorder.board,
+                                        source="manual")
                 except ValueError as e:
                     print(f"could not apply {text!r}: {e}")
         if key == ord("r"):
@@ -126,6 +139,8 @@ def main() -> None:
             last_reported = None
             status = "new game"
             print("new game; baseline set:", recorder.board.fen())
+            if capture is not None:
+                capture.capture(warped, recorder.board, source="baseline")
     cap.release()
     cv2.destroyAllWindows()
     if recorder is not None and recorder.board.move_stack:
@@ -137,6 +152,10 @@ def main() -> None:
         path = games / f"game-{stamp}.pgn"
         path.write_text(pgn + "\n")
         print(f"saved {path}")
+    if capture is not None:
+        print(f"dataset: {capture.positions} positions "
+              f"({capture.positions * 64} labeled crops) in "
+              f"{capture.root}/{capture.session}/")
 
 
 if __name__ == "__main__":

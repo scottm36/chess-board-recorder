@@ -197,6 +197,33 @@ def test_camera_index_roundtrip():
         assert resolve_camera_index("1", path) == 1    # CLI arg wins
 
 
+def test_dataset_capture_labels_and_dedupes():
+    import json, tempfile
+    from chess_recorder.dataset import DatasetCapture, square_color
+    assert square_color("a1") == "dark" and square_color("h1") == "light"
+    board = chess.Board()
+    board.push_uci("e2e4")
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    with tempfile.TemporaryDirectory() as d:
+        cap = DatasetCapture(root=d, session="test")
+        pos = cap.capture(img, board, source="move")
+        assert pos is not None and (pos / "board.png").exists()
+        assert len(list(pos.glob("*.png"))) == 65  # board + 64 crops
+        rows = [json.loads(line) for line in
+                open(f"{d}/labels.jsonl")]
+        assert len(rows) == 64
+        by_square = {r["square"]: r for r in rows}
+        assert by_square["e4"]["label"] == "white"
+        assert by_square["e4"]["piece"] == "P"
+        assert by_square["e2"]["label"] == "empty"
+        assert by_square["e7"]["label"] == "black"
+        assert by_square["a1"]["piece"] == "R"
+        assert by_square["a1"]["square_color"] == "dark"
+        # Same position again (periodic re-observe) is a no-op.
+        assert cap.capture(img, board) is None
+        assert cap.positions == 1
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):
