@@ -178,6 +178,36 @@ def test_should_observe_periodic():
     assert record.should_observe(50)
 
 
+def test_castling_two_step_not_read_as_rook_move():
+    # Rook half of O-O lands first: hold, then king half completes it.
+    rec = GameRecorder(fen="r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R b KQkq - 0 1")
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    rec.set_reference(img)
+    rook_only = img.copy()
+    rook_only[0:100, 500:600] = 200   # f8
+    rook_only[0:100, 700:800] = 200   # h8
+    obs = rec.observe(rook_only)
+    assert obs.status == "pending_castle", obs
+    full = rook_only.copy()
+    full[0:100, 400:500] = 200        # e8
+    full[0:100, 600:700] = 200        # g8
+    obs = rec.observe(full)
+    assert obs.status == "move" and obs.san == "O-O", obs
+
+
+def test_rook_move_applies_after_castle_hold():
+    rec = GameRecorder(fen="r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R b KQkq - 0 1")
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    rec.set_reference(img)
+    rook_only = img.copy()
+    rook_only[0:100, 500:600] = 200
+    rook_only[0:100, 700:800] = 200
+    statuses = [rec.observe(rook_only).status for _ in range(4)]
+    assert statuses[:3] == ["pending_castle"] * 3
+    assert statuses[3] == "move"
+    assert rec.board.peek().uci() == "h8f8"
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()

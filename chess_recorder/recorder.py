@@ -8,7 +8,7 @@ import chess.pgn
 import numpy as np
 
 from .board import changed_squares, slice_squares
-from .infer import infer_moves_tolerant
+from .infer import expected_changed_squares, infer_moves_tolerant
 
 
 @dataclass
@@ -29,6 +29,7 @@ class GameRecorder:
         self.game = chess.pgn.Game()
         self.game.setup(self.board)
         self._node = self.game
+        self._castle_pending: tuple[chess.Move, int] | None = None
 
     def set_reference(self, warped_board_img: np.ndarray) -> None:
         """Snapshot the current position as the comparison baseline."""
@@ -49,6 +50,30 @@ class GameRecorder:
         changed, scores = changed_squares(self._reference, current, self.threshold)
         if not changed:
             return Observation(status="no_change", scores=scores)
+        # Castling is two physical piece moves. If only the rook (or
+        # king) half has landed and castling is legal, hold instead
+        # of applying the rook move -- the king half usually follows
+        # within a second or two. If nothing more changes after a
+        # few observations, it really was just a rook/king move.
+        castle = self._castle_partial(changed)
+        if castle is not None:
+            rook_move, castle_move = castle
+            if self._castle_pending and self._castle_pending[0] == rook_move:
+                count = self._castle_pending[1] + 1
+            else:
+                count = 1
+            if count < 4:
+                self._castle_pending = (rook_move, count)
+                return Observation(
+                    status="pending_castle",
+                    candidates=[castle_move, rook_move],
+                    changed=changed, scores=scores)
+            self._castle_pending = None
+            san = self.board.san(rook_move)
+            self._apply(rook_move, warped_board_img)
+            return Observation(status="move", move=rook_move, san=san,
+                               changed=changed, scores=scores)
+        self._castle_pending = None
         candidates = infer_moves_tolerant(self.board, changed, scores)
         if not candidates:
             # Soft-threshold retry: a dark piece leaving a dark square
@@ -73,6 +98,19 @@ class GameRecorder:
         return Observation(
             status=status, candidates=candidates, changed=changed, scores=scores
         )
+
+    def _castle_partial(self, changed: set[str]):
+        """(piece_move, castle_move) if `changed` is half a castle."""
+        for move in self.board.legal_moves:
+            if not self.board.is_castling(move):
+                continue
+            expected = expected_changed_squares(self.board, move)
+            if changed < expected and len(changed) == 2:
+                for piece_move in self.board.legal_moves:
+                    if (not self.board.is_castling(piece_move)
+                            and expected_changed_squares(self.board, piece_move) == changed):
+                        return piece_move, move
+        return None
 
     def apply(self, move: chess.Move, warped_board_img: np.ndarray) -> str:
         """Apply a player-confirmed move (promotion choice / manual fix).

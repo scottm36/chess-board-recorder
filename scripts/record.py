@@ -90,6 +90,8 @@ def main() -> None:
                 last_reported = None
                 if capture is not None:
                     capture.capture(warped, recorder.board, source="move")
+            elif obs.status == "pending_castle":
+                status = "castling? waiting for king/rook"
             elif obs.status in ("ambiguous", "no_match"):
                 # A settle can trigger mid-move (hand paused, piece in
                 # transit over a square). Don't get stuck: reset the
