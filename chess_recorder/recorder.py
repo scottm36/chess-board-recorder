@@ -94,7 +94,7 @@ class GameRecorder:
             # changed squares: beyond that it is a hand in frame or an
             # exposure swing, and accepting would baseline a
             # contaminated frame and desync the next move.
-            candidates = infer_moves_ranked(self.board, scores, self.threshold)
+            candidates = infer_moves_ranked(self.board, scores, self.threshold, changed)
         if len(candidates) == 1:
             san = self.board.san(candidates[0])
             self._apply(candidates[0], warped_board_img)
@@ -139,6 +139,27 @@ class GameRecorder:
         self._node = self._node.add_variation(move)
         self.board.push(move)
         self.set_reference(warped_board_img)
+
+    def undo(self, warped_board_img) -> str | None:
+        """Take back the last recorded move; re-baseline to current.
+
+        For a misread move (e.g. Rg1 invented from shadow clearing):
+        undo it, then enter the real move with apply()/manual entry.
+        """
+        if not self.board.move_stack:
+            return None
+        moves = list(self.board.move_stack)[:-1]
+        fen = self.game.headers.get("FEN", chess.STARTING_FEN)
+        self.board = chess.Board(fen)
+        self.game = chess.pgn.Game()
+        self.game.setup(self.board)
+        self._node = self.game
+        for move in moves:
+            self._node = self._node.add_variation(move)
+            self.board.push(move)
+        self._castle_pending = None
+        self.set_reference(warped_board_img)
+        return self.board.fen()
 
     def pgn(self) -> str:
         return str(self.game)

@@ -143,6 +143,11 @@ def main() -> None:
                                         source="manual")
                 except ValueError as e:
                     print(f"could not apply {text!r}: {e}")
+        if key == ord("u") and recorder is not None:
+            if recorder.undo(warped):
+                status = "undid last move"
+                last_reported = None
+                print("undid last move; enter the real move with m if needed")
         if key == ord("r"):
             recorder = GameRecorder()
             recorder.set_reference(warped)

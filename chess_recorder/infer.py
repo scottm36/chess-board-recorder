@@ -80,7 +80,7 @@ def infer_moves_tolerant(
     return [best[2]]
 
 
-def infer_moves_ranked(board, scores, threshold=12.0):
+def infer_moves_ranked(board, scores, threshold=12.0, changed=None):
     """Score-ranked fallback for lighting/shadow noise.
 
     When a shadow or auto-exposure shift marks many squares changed
@@ -94,8 +94,19 @@ def infer_moves_ranked(board, scores, threshold=12.0):
     for move in board.legal_moves:
         expected = expected_changed_squares(board, move)
         vals = [scores.get(sq, 0.0) for sq in expected]
-        if min(vals) >= threshold:
-            ranked.append((sum(vals), move))
+        if min(vals) < threshold:
+            continue
+        if changed:
+            extras = [scores.get(sq, 0.0) for sq in changed - expected]
+            if extras:
+                extras.sort()
+                median_extra = extras[len(extras) // 2]
+                # Contaminated-baseline guard: if unexplained squares
+                # changed as much as the move squares, this is shadow/
+                # hand noise clearing, not a clean move reading.
+                if min(vals) < 1.5 * median_extra:
+                    continue
+        ranked.append((sum(vals), move))
     if not ranked:
         return []
     ranked.sort(key=lambda item: -item[0])

@@ -248,6 +248,28 @@ def test_exposure_shift_is_not_a_move():
     assert changed == {"e5"}, (changed, scores)
 
 
+def test_ranked_refuses_contaminated_baseline():
+    board = chess.Board()
+    for uci in ("e2e4", "e7e5", "d2d4", "e5d4"):
+        board.push_uci(uci)
+    scores = {chess.square_name(i): 3.0 for i in range(64)}
+    scores.update({"g1": 50.0, "f3": 45.0, "f1": 40.0, "h1": 42.0,
+                   "e2": 38.0, "g2": 36.0})
+    changed = {sq for sq, v in scores.items() if v >= 12.0}
+    assert infer_moves_ranked(board, scores, 12.0, changed) == []
+
+
+def test_undo_takes_back_misread():
+    rec = GameRecorder()
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    rec.set_reference(img)
+    rec.apply(chess.Move.from_uci("e2e4"), img)
+    rec.apply(chess.Move.from_uci("e7e5"), img)
+    rec.undo(img)
+    assert rec.board.peek().uci() == "e2e4"
+    assert "e5" not in rec.pgn()
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()
