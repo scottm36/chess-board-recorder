@@ -66,6 +66,7 @@ def main() -> None:
     panel_cache = {}      # (fen, status) -> rendered panel
     click_state = {"square": None, "fix": False, "warped": None,
                    "status": None}
+    typing = {"active": False, "text": ""}  # in-window manual entry
 
     def on_mouse(event, x, y, flags, param):
         if event != cv2.EVENT_LBUTTONDOWN or recorder is None:
@@ -185,23 +186,46 @@ def main() -> None:
         key = cv2.waitKey(1) & 0xFF
         if key == ord("q"):
             break
-        if key == ord("m") and recorder is not None:
-            text = input("missed move (SAN or UCI, blank to cancel): ").strip()
-            if text:
-                try:
+        if typing["active"]:
+            # In-window notation entry. Terminal input() blocks the
+            # OpenCV event loop and macOS shows the spinning wheel,
+            # so typing happens here: m starts, Enter applies,
+            # Esc cancels, Backspace deletes.
+            if key in (13, 10):  # Enter
+                text = typing["text"].strip()
+                typing["active"] = False
+                typing["text"] = ""
+                if text and recorder is not None:
                     try:
-                        move = recorder.board.parse_san(text)
-                    except ValueError:
-                        move = chess.Move.from_uci(text.lower())
-                    san = recorder.apply(move, warped)
-                    status = f"manual: {san}"
-                    last_reported = None
-                    print(f"manual move applied: {san}")
-                    if capture is not None:
-                        capture.capture(warped, recorder.board,
-                                        source="manual")
-                except ValueError as e:
-                    print(f"could not apply {text!r}: {e}")
+                        try:
+                            move = recorder.board.parse_san(text)
+                        except ValueError:
+                            move = chess.Move.from_uci(text.lower())
+                        san = recorder.apply(move, warped)
+                        status = f"manual: {san}"
+                        last_reported = None
+                        print(f"manual move applied: {san}")
+                        if capture is not None:
+                            capture.capture(warped, recorder.board,
+                                            source="manual")
+                    except ValueError as e:
+                        status = f"could not apply {text!r}: {e}"
+                        print(status)
+            elif key == 27:  # Esc
+                typing["active"] = False
+                typing["text"] = ""
+                status = "manual entry cancelled"
+            elif key in (8, 127):  # Backspace
+                typing["text"] = typing["text"][:-1]
+                status = f"move: {typing['text']}"
+            elif 32 <= key < 127:
+                typing["text"] += chr(key)
+                status = f"move: {typing['text']}"
+            continue
+        if key == ord("m") and recorder is not None:
+            typing["active"] = True
+            typing["text"] = ""
+            status = "type move (Nc3 or b1c3), Enter applies, Esc cancels"
         if key == ord("u") and recorder is not None:
             if recorder.undo(warped):
                 status = "undid last move"
