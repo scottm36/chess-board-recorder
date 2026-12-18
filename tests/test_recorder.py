@@ -319,6 +319,22 @@ def test_parse_manual_forgiving():
     assert rec.parse_manual("e4").uci() == "e2e4"
 
 
+def test_undo_and_recheck_finds_real_move():
+    # Recorded e4 (wrong), board actually shows d4 played.
+    rec = GameRecorder()
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    rec.set_reference(img)
+    wrong = img.copy()
+    wrong[600:700, 400:500] = 200  # e2
+    wrong[400:500, 400:500] = 200  # e4
+    rec.apply(chess.Move.from_uci("e2e4"), wrong)
+    actual = img.copy()
+    actual[600:700, 300:400] = 200  # d2
+    actual[400:500, 300:400] = 200  # d4
+    obs = rec.undo_and_recheck(actual)
+    assert obs.status == "move" and obs.san == "d4", obs
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()

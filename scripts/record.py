@@ -254,10 +254,18 @@ def main() -> None:
             typing["text"] = ""
             status = "type move (Nc3 or b1c3), Enter applies, Esc cancels"
         if key == ord("u") and recorder is not None:
-            if recorder.undo(warped):
-                status = "undid last move"
-                last_reported = None
-                print("undid last move; enter the real move with m if needed")
+            obs = recorder.undo_and_recheck(warped)
+            last_reported = None
+            if obs.status == "move":
+                status = f"rechecked: {obs.san}"
+                print(f"undo + recheck found the real move: {obs.san}")
+                autosave(recorder)
+            elif obs.status == "no_change":
+                status = "nothing to undo"
+            else:
+                status = "undid; recheck no match -- enter with m or click"
+                print("undid last move; board does not match a legal "
+                      "move yet -- enter it with m or click squares")
         if key == ord("x"):
             click_state["fix"] = not click_state["fix"]
             click_state["square"] = None

@@ -31,6 +31,7 @@ class GameRecorder:
         self._node = self.game
         self._castle_pending: tuple[chess.Move, int] | None = None
         self._no_match_streak: tuple[frozenset, int] | None = None
+        self._reference_stack: list = []
 
     def set_reference(self, warped_board_img: np.ndarray) -> None:
         """Snapshot the current position as the comparison baseline."""
@@ -158,6 +159,7 @@ class GameRecorder:
         return san
 
     def _apply(self, move: chess.Move, warped_board_img: np.ndarray) -> None:
+        self._reference_stack.append(self._reference)
         self._node = self._node.add_variation(move)
         self.board.push(move)
         self.set_reference(warped_board_img)
@@ -180,8 +182,26 @@ class GameRecorder:
             self._node = self._node.add_variation(move)
             self.board.push(move)
         self._castle_pending = None
-        self.set_reference(warped_board_img)
+        # Restore the baseline from before the undone move, so the
+        # current board can be re-evaluated against legal moves.
+        self._reference = (self._reference_stack.pop()
+                           if self._reference_stack else None)
+        if self._reference is None:
+            self.set_reference(warped_board_img)
         return self.board.fen()
+
+    def undo_and_recheck(self, warped_board_img) -> Observation:
+        """Undo the last (wrong) move, then re-infer from the board.
+
+        The current board image is compared against the baseline
+        from before the wrong move and matched against legal moves
+        -- so if b3 was recorded but Nc3 was played, undo finds Nc3
+        on its own. Falls back to no_match (manual entry) if the
+        board still does not match a legal move.
+        """
+        if self.undo(warped_board_img) is None:
+            return Observation(status="no_change")
+        return self.observe(warped_board_img)
 
     def parse_manual(self, text: str) -> chess.Move:
         """Parse manual entry forgivingly: Nc3, nc3, b1c3, O-O, o-o."""
