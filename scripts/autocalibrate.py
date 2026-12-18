@@ -66,6 +66,15 @@ def main() -> None:
             break
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         found, corners = cv2.findChessboardCornersSB(gray, (7, 7), None)
+        if not found:
+            # Wood grain can defeat the SB detector; classic detector
+            # plus sub-pixel refinement is the fallback.
+            found, corners = cv2.findChessboardCorners(gray, (7, 7), None)
+            if found:
+                criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER,
+                            40, 0.001)
+                corners = cv2.cornerSubPix(
+                    gray, corners, (11, 11), (-1, -1), criteria)
         if found:
             cv2.drawChessboardCorners(frame, (7, 7), corners, found)
             pts = corners_from_inner(corners)
