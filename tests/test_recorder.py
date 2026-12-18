@@ -172,11 +172,11 @@ def test_should_observe_periodic():
         "record", "scripts/record.py")
     record = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(record)
-    assert not record.should_observe(19)
-    assert record.should_observe(20)
-    assert not record.should_observe(21)
-    assert record.should_observe(35)
-    assert record.should_observe(50)
+    assert not record.should_observe(record.SETTLE_FRAMES - 1)
+    assert record.should_observe(record.SETTLE_FRAMES)
+    assert not record.should_observe(record.SETTLE_FRAMES + 1)
+    assert record.should_observe(record.SETTLE_FRAMES + record.REOBSERVE_EVERY)
+    assert record.should_observe(record.SETTLE_FRAMES + 2 * record.REOBSERVE_EVERY)
 
 
 def test_castling_two_step_not_read_as_rook_move():

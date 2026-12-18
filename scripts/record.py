@@ -29,9 +29,9 @@ from chess_recorder import GameRecorder, draw_grid, render_panel, warp_board
 from chess_recorder.camera import describe, open_camera, resolve_camera_index
 from chess_recorder.dataset import DatasetCapture
 
-SETTLE_FRAMES = 20      # ~0.7s at 30fps
+SETTLE_FRAMES = 10      # ~0.33s at 30fps
 SETTLE_EPSILON = 2.0    # mean abs diff vs previous frame
-REOBSERVE_EVERY = 15    # frames between re-checks while stable
+REOBSERVE_EVERY = 6     # frames between re-checks while stable
 
 
 def should_observe(stable: int) -> bool:
@@ -63,6 +63,7 @@ def main() -> None:
     prev_gray = None
     stable = 0
     last_reported = None  # (status, frozenset(changed)) to avoid spam
+    panel_cache = {}      # (fen, status) -> rendered panel
     print("Set up the starting position, then press r to start. q quits.")
     if capture is not None:
         print(f"dataset capture on: {capture.root}/{capture.session}/")
@@ -109,10 +110,18 @@ def main() -> None:
                           f"press r to re-baseline")
                     last_reported = report
                     status = f"{obs.status}: {sorted(obs.changed)}"
-                stable = 0
+                # Quick retry: re-observe in a few frames instead of
+                # a full re-settle (the old stable=0 added ~0.7s per
+                # transient no_match, the main felt lag).
+                stable = SETTLE_FRAMES - 3
 
         board = recorder.board if recorder is not None else chess.Board()
-        panel = render_panel(board, status, height=warped.shape[0])
+        cache_key = (board.fen(), status)
+        if cache_key not in panel_cache:
+            panel_cache.clear()
+            panel_cache[cache_key] = render_panel(
+                board, status, height=warped.shape[0])
+        panel = panel_cache[cache_key]
         cv2.imshow("board (warped) + position", np.hstack([draw_grid(warped), panel]))
         key = cv2.waitKey(1) & 0xFF
         if key == ord("q"):
