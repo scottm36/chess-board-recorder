@@ -87,10 +87,13 @@ class GameRecorder:
                 candidates = infer_moves_tolerant(self.board, soft, scores)
                 if len(candidates) == 1:
                     changed = soft
-        if not candidates:
+        if not candidates and len(changed) <= 12:
             # Lighting/shadow fallback: many spurious squares (a whole
             # file in shadow) defeat the extra-square cap even when
-            # the real move's squares scored strongest.
+            # the real move's squares scored strongest. Capped at 12
+            # changed squares: beyond that it is a hand in frame or an
+            # exposure swing, and accepting would baseline a
+            # contaminated frame and desync the next move.
             candidates = infer_moves_ranked(self.board, scores, self.threshold)
         if len(candidates) == 1:
             san = self.board.san(candidates[0])
