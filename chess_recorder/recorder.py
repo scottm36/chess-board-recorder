@@ -183,6 +183,19 @@ class GameRecorder:
         self.set_reference(warped_board_img)
         return self.board.fen()
 
+    def parse_manual(self, text: str) -> chess.Move:
+        """Parse manual entry forgivingly: Nc3, nc3, b1c3, O-O, o-o."""
+        text = text.strip()
+        candidates = [text, text.capitalize(),
+                      text[0].upper() + text[1:] if text else text,
+                      text.replace("0", "O").upper() if set(text) <= set("0-oO") else text]
+        for cand in candidates:
+            try:
+                return self.board.parse_san(cand)
+            except ValueError:
+                pass
+        return chess.Move.from_uci(text.lower())
+
     def fix_move(self, from_square: str, to_square: str,
                  warped_board_img) -> str:
         """Manually correct the position by moving a piece.

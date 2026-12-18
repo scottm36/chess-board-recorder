@@ -227,10 +227,7 @@ def main() -> None:
                 typing["text"] = ""
                 if text and recorder is not None:
                     try:
-                        try:
-                            move = recorder.board.parse_san(text)
-                        except ValueError:
-                            move = chess.Move.from_uci(text.lower())
+                        move = recorder.parse_manual(text)
                         san = recorder.apply(move, warped)
                         status = f"manual: {san}"
                         last_reported = None

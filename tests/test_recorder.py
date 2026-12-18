@@ -309,6 +309,16 @@ def test_fix_move_corrects_position():
     assert rec.board.turn == chess.WHITE
 
 
+def test_parse_manual_forgiving():
+    rec = GameRecorder()
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    rec.set_reference(img)
+    assert rec.parse_manual("nc3").uci() == "b1c3"
+    assert rec.parse_manual("Nc3").uci() == "b1c3"
+    assert rec.parse_manual("b1c3").uci() == "b1c3"
+    assert rec.parse_manual("e4").uci() == "e2e4"
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()
