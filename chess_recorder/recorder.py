@@ -8,7 +8,7 @@ import chess.pgn
 import numpy as np
 
 from .board import changed_squares, slice_squares
-from .infer import expected_changed_squares, infer_moves_tolerant
+from .infer import expected_changed_squares, infer_moves_ranked, infer_moves_tolerant
 
 
 @dataclass
@@ -87,6 +87,11 @@ class GameRecorder:
                 candidates = infer_moves_tolerant(self.board, soft, scores)
                 if len(candidates) == 1:
                     changed = soft
+        if not candidates:
+            # Lighting/shadow fallback: many spurious squares (a whole
+            # file in shadow) defeat the extra-square cap even when
+            # the real move's squares scored strongest.
+            candidates = infer_moves_ranked(self.board, scores, self.threshold)
         if len(candidates) == 1:
             san = self.board.san(candidates[0])
             self._apply(candidates[0], warped_board_img)

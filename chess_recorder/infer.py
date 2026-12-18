@@ -78,3 +78,27 @@ def infer_moves_tolerant(
     if len(ranked) > 1 and ranked[1][0] == best[0]:
         return []
     return [best[2]]
+
+
+def infer_moves_ranked(board, scores, threshold=12.0):
+    """Score-ranked fallback for lighting/shadow noise.
+
+    When a shadow or auto-exposure shift marks many squares changed
+    (e.g. a whole file), tolerant inference's extra-square cap
+    rejects the real move. Rank legal moves by the change scores on
+    their expected squares: accept only if every expected square
+    cleared the threshold and the best move beats the runner-up by
+    a clear margin, so noise alone cannot invent a move.
+    """
+    ranked = []
+    for move in board.legal_moves:
+        expected = expected_changed_squares(board, move)
+        vals = [scores.get(sq, 0.0) for sq in expected]
+        if min(vals) >= threshold:
+            ranked.append((sum(vals), move))
+    if not ranked:
+        return []
+    ranked.sort(key=lambda item: -item[0])
+    if len(ranked) > 1 and ranked[0][0] < ranked[1][0] * 1.25:
+        return []
+    return [ranked[0][1]]

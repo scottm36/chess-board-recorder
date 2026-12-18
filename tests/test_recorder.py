@@ -8,6 +8,7 @@ import numpy as np
 
 from chess_recorder import GameRecorder, infer_moves, infer_moves_tolerant, move_lines, render_panel, slice_squares
 from chess_recorder.board import square_diff_scores
+from chess_recorder.infer import infer_moves_ranked
 
 
 def test_normal_move():
@@ -206,6 +207,32 @@ def test_rook_move_applies_after_castle_hold():
     assert statuses[:3] == ["pending_castle"] * 3
     assert statuses[3] == "move"
     assert rec.board.peek().uci() == "h8f8"
+
+
+def test_ranked_inference_survives_shadow_file():
+    # 1.e4 d6 2.d4 e5, White plays Nf3 while a shadow marks the
+    # a-file changed. Tolerant inference rejects (>2 extras);
+    # ranked fallback accepts because g1/f3 scored strongest.
+    board = chess.Board()
+    for uci in ("e2e4", "d7d6", "d2d4", "e7e5"):
+        board.push_uci(uci)
+    scores = {sq: 3.0 for sq in
+              (chess.square_name(i) for i in range(64))}
+    for sq in ("a2", "a3", "a4", "a5", "a6", "b1"):
+        scores[sq] = 15.0
+    scores["g1"] = 40.0
+    scores["f3"] = 38.0
+    changed = {sq for sq, v in scores.items() if v >= 12.0}
+    assert infer_moves_tolerant(board, changed, scores) == []
+    got = infer_moves_ranked(board, scores)
+    assert [m.uci() for m in got] == ["g1f3"]
+
+
+def test_ranked_inference_refuses_close_call():
+    board = chess.Board()
+    scores = {chess.square_name(i): 3.0 for i in range(64)}
+    scores.update({"e2": 30.0, "e4": 30.0, "d2": 29.0, "d4": 29.0})
+    assert infer_moves_ranked(board, scores) == []
 
 
 def test_slice_orientation():
