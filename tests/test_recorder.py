@@ -297,6 +297,18 @@ def test_persistent_no_match_rebaselines():
     assert rec.observe(moved).status == "no_change"
 
 
+def test_fix_move_corrects_position():
+    rec = GameRecorder()
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    rec.set_reference(img)
+    rec.apply(chess.Move.from_uci("e2e4"), img)
+    desc = rec.fix_move("f8", "d6", img)
+    assert desc == "b f8->d6"
+    assert rec.board.piece_at(chess.parse_square("d6")).symbol() == "b"
+    assert rec.board.piece_at(chess.parse_square("f8")) is None
+    assert rec.board.turn == chess.WHITE
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()

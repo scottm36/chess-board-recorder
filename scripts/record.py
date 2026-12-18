@@ -64,6 +64,54 @@ def main() -> None:
     stable = 0
     last_reported = None  # (status, frozenset(changed)) to avoid spam
     panel_cache = {}      # (fen, status) -> rendered panel
+    click_state = {"square": None, "fix": False, "warped": None,
+                   "status": None}
+
+    def on_mouse(event, x, y, flags, param):
+        if event != cv2.EVENT_LBUTTONDOWN or recorder is None:
+            return
+        square = square_at(x, y)
+        if square is None:
+            return
+        if click_state["square"] is None:
+            click_state["square"] = square
+            click_state["status"] = f"selected {square}; click destination"
+            return
+        src, click_state["square"] = click_state["square"], None
+        warped_now = click_state["warped"]
+        try:
+            if click_state["fix"]:
+                desc = recorder.fix_move(src, square, warped_now)
+                click_state["status"] = f"fixed: {desc}"
+                print(f"fix mode: {desc}")
+            else:
+                move = chess.Move.from_uci(src + square)
+                # Promotion: default to queen on click entry.
+                if move not in recorder.board.legal_moves:
+                    move = chess.Move.from_uci(src + square + "q")
+                san = recorder.apply(move, warped_now)
+                click_state["status"] = f"manual: {san}"
+                print(f"click move applied: {san}")
+                if capture is not None:
+                    capture.capture(warped_now, recorder.board,
+                                    source="manual")
+        except ValueError as e:
+            click_state["status"] = f"could not apply {src}->{square}: {e}"
+            print(click_state["status"])
+
+    def square_at(x, y):
+        # Warped board occupies x 0..800; panel board starts after it
+        # plus the 30px coordinate border, 65px squares.
+        if 0 <= x < 800 and 0 <= y < 800:
+            col, row = x // 100, y // 100
+        elif 830 <= x < 830 + 520 and 30 <= y < 30 + 520:
+            col, row = (x - 830) // 65, (y - 30) // 65
+        else:
+            return None
+        return f"{'abcdefgh'[col]}{8 - row}"
+
+    cv2.namedWindow("board (warped) + position")
+    cv2.setMouseCallback("board (warped) + position", on_mouse)
     print("Set up the starting position, then press r to start. q quits.")
     if capture is not None:
         print(f"dataset capture on: {capture.root}/{capture.session}/")
@@ -121,6 +169,11 @@ def main() -> None:
                 # transient no_match, the main felt lag).
                 stable = SETTLE_FRAMES - 3
 
+        click_state["warped"] = warped
+        if click_state["status"]:
+            status = click_state["status"]
+            click_state["status"] = None
+            last_reported = None
         board = recorder.board if recorder is not None else chess.Board()
         cache_key = (board.fen(), status)
         if cache_key not in panel_cache:
@@ -154,6 +207,12 @@ def main() -> None:
                 status = "undid last move"
                 last_reported = None
                 print("undid last move; enter the real move with m if needed")
+        if key == ord("x"):
+            click_state["fix"] = not click_state["fix"]
+            click_state["square"] = None
+            status = ("FIX MODE: click piece, then destination"
+                      if click_state["fix"] else "fix mode off")
+            print(status)
         if key == ord("r"):
             recorder = GameRecorder()
             recorder.set_reference(warped)

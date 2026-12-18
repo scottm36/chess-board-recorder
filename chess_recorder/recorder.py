@@ -183,5 +183,29 @@ class GameRecorder:
         self.set_reference(warped_board_img)
         return self.board.fen()
 
+    def fix_move(self, from_square: str, to_square: str,
+                 warped_board_img) -> str:
+        """Manually correct the position by moving a piece.
+
+        Fix mode for misreads: move any piece to any square
+        (capture whatever is there), flip the turn, and re-baseline
+        to the current board image. The PGN keeps the recorded
+        moves; the corrected position becomes the new truth.
+        Returns a description of the correction.
+        """
+        board = self.board.copy()
+        piece = board.remove_piece_at(chess.parse_square(from_square))
+        if piece is None:
+            raise ValueError(f"no piece on {from_square}")
+        board.remove_piece_at(chess.parse_square(to_square))
+        board.set_piece_at(chess.parse_square(to_square), piece)
+        board.turn = not board.turn
+        board.clear_stack()
+        self.board = board
+        self._castle_pending = None
+        self._no_match_streak = None
+        self.set_reference(warped_board_img)
+        return f"{piece.symbol()} {from_square}->{to_square}"
+
     def pgn(self) -> str:
         return str(self.game)
