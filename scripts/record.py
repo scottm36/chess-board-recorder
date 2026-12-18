@@ -46,6 +46,13 @@ def should_observe(stable: int) -> bool:
     return stable >= SETTLE_FRAMES and (stable - SETTLE_FRAMES) % REOBSERVE_EVERY == 0
 
 
+def autosave(recorder) -> None:
+    """Write the PGN after every move so a crash loses nothing."""
+    games = pathlib.Path("games")
+    games.mkdir(exist_ok=True)
+    (games / "autosave.pgn").write_text(recorder.pgn() + "\n")
+
+
 def main() -> None:
     args = [a for a in sys.argv[1:] if a != "--capture"]
     capture = DatasetCapture() if "--capture" in sys.argv else None
@@ -116,10 +123,32 @@ def main() -> None:
     print("Set up the starting position, then press r to start. q quits.")
     if capture is not None:
         print(f"dataset capture on: {capture.root}/{capture.session}/")
+    failures = 0
     while True:
         ok, frame = cap.read()
         if not ok:
-            break
+            # Continuity Camera hiccup (phone locked, focus hunt,
+            # Wi-Fi drop): try to reopen instead of exiting and
+            # losing the game. PGN is autosaved after every move,
+            # so even a hard exit loses nothing.
+            failures += 1
+            if failures > 30:
+                print("camera lost; exiting (PGN autosaved)")
+                break
+            print(f"camera frame failed ({failures}); reopening...")
+            cap.release()
+            import time
+            time.sleep(1.0)
+            try:
+                cap = open_camera(camera)
+                failures = 0
+                print(f"camera back: {describe(cap)}")
+                status = "camera reconnected"
+                prev_gray = None
+                stable = 0
+            except RuntimeError:
+                pass
+            continue
         warped = warp_board(frame, corners)
         gray = warped.mean(axis=2)
         if prev_gray is not None and np.abs(gray - prev_gray).mean() < SETTLE_EPSILON:
@@ -140,6 +169,7 @@ def main() -> None:
                 last_reported = None
                 if capture is not None:
                     capture.capture(warped, recorder.board, source="move")
+                autosave(recorder)
             elif obs.status == "rebaselined":
                 status = "re-baselined; enter missed move with m"
                 print("persistent no_match: re-baselined to current "
