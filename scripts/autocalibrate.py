@@ -51,6 +51,33 @@ def corners_from_inner(inner: np.ndarray) -> list[list[float]]:
     return pts
 
 
+def detect_corners(gray):
+    """Find 7x7 inner corners, trying harder for oblique angles.
+
+    Works from a side/oblique camera angle, not just overhead:
+    perspective is handled by the homography. Attempts: SB
+    detector, CLAHE contrast boost, classic detector with
+    sub-pixel refinement. Board must be EMPTY -- pieces occlude
+    the inner corners the detector needs.
+    """
+    attempts = [gray, cv2.createCLAHE(clipLimit=2.0).apply(gray)]
+    for attempt in attempts:
+        found, corners = cv2.findChessboardCornersSB(attempt, (7, 7), None)
+        if found:
+            return True, corners
+    for attempt in attempts:
+        found, corners = cv2.findChessboardCorners(
+            attempt, (7, 7),
+            cv2.CALIB_CB_ADAPTIVE_THRESH + cv2.CALIB_CB_NORMALIZE_IMAGE)
+        if found:
+            criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER,
+                        40, 0.001)
+            corners = cv2.cornerSubPix(
+                attempt, corners, (11, 11), (-1, -1), criteria)
+            return True, corners
+    return False, None
+
+
 def main() -> None:
     camera = resolve_camera_index(sys.argv[1] if len(sys.argv) > 1 else None)
     cap = open_camera(camera)
@@ -65,16 +92,7 @@ def main() -> None:
         if not ok:
             break
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        found, corners = cv2.findChessboardCornersSB(gray, (7, 7), None)
-        if not found:
-            # Wood grain can defeat the SB detector; classic detector
-            # plus sub-pixel refinement is the fallback.
-            found, corners = cv2.findChessboardCorners(gray, (7, 7), None)
-            if found:
-                criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER,
-                            40, 0.001)
-                corners = cv2.cornerSubPix(
-                    gray, corners, (11, 11), (-1, -1), criteria)
+        found, corners = detect_corners(gray)
         if found:
             cv2.drawChessboardCorners(frame, (7, 7), corners, found)
             pts = corners_from_inner(corners)
