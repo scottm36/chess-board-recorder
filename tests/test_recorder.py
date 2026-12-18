@@ -270,6 +270,21 @@ def test_undo_takes_back_misread():
     assert "e5" not in rec.pgn()
 
 
+def test_autocalibrate_corners_from_inner():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "autocalibrate", "scripts/autocalibrate.py")
+    auto = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(auto)
+    # Synthetic board: inner corners at frame (200..800, 150..750)
+    inner = np.array([[200 + 100 * c, 150 + 100 * r]
+                      for r in range(7) for c in range(7)], dtype=float)
+    pts = auto.corners_from_inner(inner)
+    # a1 bottom-left (100,850), h1 (900,850), h8 (900,50), a8 (100,50)
+    expected = [[100, 850], [900, 850], [900, 50], [100, 50]]
+    assert np.allclose(pts, expected, atol=1.0), pts
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()
