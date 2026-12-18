@@ -30,6 +30,7 @@ class GameRecorder:
         self.game.setup(self.board)
         self._node = self.game
         self._castle_pending: tuple[chess.Move, int] | None = None
+        self._no_match_streak: tuple[frozenset, int] | None = None
 
     def set_reference(self, warped_board_img: np.ndarray) -> None:
         """Snapshot the current position as the comparison baseline."""
@@ -96,6 +97,7 @@ class GameRecorder:
             # contaminated frame and desync the next move.
             candidates = infer_moves_ranked(self.board, scores, self.threshold, changed)
         if len(candidates) == 1:
+            self._no_match_streak = None
             san = self.board.san(candidates[0])
             self._apply(candidates[0], warped_board_img)
             return Observation(
@@ -103,6 +105,26 @@ class GameRecorder:
                 changed=changed, scores=scores,
             )
         status = "ambiguous" if candidates else "no_match"
+        if status == "no_match":
+            # Persistent identical no_match = baseline no longer
+            # matches the board (missed move, nudged piece, shadow
+            # baked in). After ~10 stable observations, re-baseline
+            # to the current board so the NEXT move can read cleanly
+            # instead of cascading. The missed move itself can still
+            # be entered with apply()/manual entry.
+            key = frozenset(changed)
+            if self._no_match_streak and self._no_match_streak[0] == key:
+                count = self._no_match_streak[1] + 1
+            else:
+                count = 1
+            self._no_match_streak = (key, count)
+            if count >= 10:
+                self._no_match_streak = None
+                self.set_reference(warped_board_img)
+                return Observation(status="rebaselined", changed=changed,
+                                   scores=scores)
+        else:
+            self._no_match_streak = None
         return Observation(
             status=status, candidates=candidates, changed=changed, scores=scores
         )

@@ -285,6 +285,18 @@ def test_autocalibrate_corners_from_inner():
     assert np.allclose(pts, expected, atol=1.0), pts
 
 
+def test_persistent_no_match_rebaselines():
+    rec = GameRecorder()
+    img = np.zeros((800, 800, 3), dtype=np.uint8)
+    rec.set_reference(img)
+    moved = img.copy()
+    moved[0:100, 0:100] = 200  # a8 changed, no legal White move fits
+    statuses = [rec.observe(moved).status for _ in range(10)]
+    assert statuses[:9] == ["no_match"] * 9
+    assert statuses[9] == "rebaselined"
+    assert rec.observe(moved).status == "no_change"
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()

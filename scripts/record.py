@@ -91,6 +91,12 @@ def main() -> None:
                 last_reported = None
                 if capture is not None:
                     capture.capture(warped, recorder.board, source="move")
+            elif obs.status == "rebaselined":
+                status = "re-baselined; enter missed move with m"
+                print("persistent no_match: re-baselined to current "
+                      "board. If a move was missed, press m and enter "
+                      "it before playing the next move.")
+                last_reported = None
             elif obs.status == "pending_castle":
                 status = "castling? waiting for king/rook"
             elif obs.status in ("ambiguous", "no_match"):
