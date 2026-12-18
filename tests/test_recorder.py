@@ -235,6 +235,19 @@ def test_ranked_inference_refuses_close_call():
     assert infer_moves_ranked(board, scores) == []
 
 
+def test_exposure_shift_is_not_a_move():
+    # Whole board brightens by 40 (auto-exposure): no square should
+    # score as changed. A real piece change on top still scores.
+    img = np.full((800, 800, 3), 100, dtype=np.uint8)
+    brighter = np.full((800, 800, 3), 140, dtype=np.uint8)
+    from chess_recorder.board import changed_squares
+    changed, scores = changed_squares(slice_squares(img), slice_squares(brighter))
+    assert changed == set(), scores
+    brighter[300:400, 400:500] = 20  # piece arrives on e5
+    changed, scores = changed_squares(slice_squares(img), slice_squares(brighter))
+    assert changed == {"e5"}, (changed, scores)
+
+
 def test_slice_orientation():
     squares = slice_squares(synthetic_board({"a1": 255}))
     assert squares["a1"].mean() > squares["h8"].mean()

@@ -108,8 +108,19 @@ def square_diff_scores(
                 f"patch shape mismatch on {name}: "
                 f"{before[name].shape} vs {after[name].shape}"
             )
+    # Global exposure correction: auto-exposure swings shift every
+    # square's brightness together (seen live: 50+ scores on untouched
+    # squares, whole board flagged changed). Estimate the common
+    # offset as the median per-square mean shift and remove it, so
+    # scores reflect piece movement, not camera gain.
+    grays_before = {name: _gray(before[name]) for name in before}
+    grays_after = {name: _gray(after[name]) for name in before}
+    offset = float(np.median([
+        grays_after[name].mean() - grays_before[name].mean()
+        for name in before
+    ]))
     return {
-        name: float(np.abs(_gray(before[name]) - _gray(after[name])).mean())
+        name: float(np.abs(grays_before[name] - (grays_after[name] - offset)).mean())
         for name in before
     }
 
